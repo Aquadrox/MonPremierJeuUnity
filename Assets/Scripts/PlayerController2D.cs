@@ -1,128 +1,158 @@
 using UnityEngine;
-using UnityEngine.InputSystem; // Nécessaire pour le nouveau système d'input
-using UnityEngine.SceneManagement; // Nécessaire pour recharger la scène
+using UnityEngine.InputSystem;
 
 public class PlayerController2D : MonoBehaviour
 {
-    // Variables exposées dans l'inspecteur Unity
-    public float moveSpeed = 5f;
-    public GameObject bulletPrefab; // Le modèle de la balle (Prefab)
-    public Transform firePoint;     // L'endroit d'où part la balle
-    public float bulletForce = 20f; // La vitesse de la balle
-    
-    // Santé
+    [Header("Movement Stats")]
+    public float moveSpeed = 5f;       // Vitesse max
+    public float acceleration = 50f;   // À quelle vitesse on atteint la vitesse max (plus c'est haut, plus c'est réactif)
+
+    [Header("Combat Stats")]
+    public int damage = 1;             // Dégâts par balle
+    public float bulletSpeed = 10f;    // Vitesse des projectiles
+    public int bulletCount = 1;        // Nombre de balles (Multishot)
+    public float bulletSize = 1f;      // Taille des balles
+    public float fireRate = 0.2f;      // Délai entre chaque tir (en secondes)
+    public float bulletRange = 10f;    // Distance max parcourue
+
+    [Header("Health")]
     public int maxHealth = 3;
     private int currentHealth;
 
-    // Références internes
-    private Rigidbody2D rb;
-    private Camera cam;
-    
-    // Référence au manager d'interface
-    public UIManager uiManager;
+    [Header("References")]
+    public GameObject bulletPrefab;
+    public Transform firePoint;
 
-    // Variables de données
-    private Vector2 movement;
-    private Vector2 mousePos;
+    private Rigidbody2D rb;
+    private Vector2 moveInput;
+    private Vector2 mousePosition;
+    private Camera mainCamera;
+    
+    private float nextFireTime = 0f; // Pour gérer la cadence de tir
+    private bool isFiring = false; // Pour le tir automatique
 
     void Start()
     {
         rb = GetComponent<Rigidbody2D>();
-        cam = Camera.main;
-        currentHealth = maxHealth; // On commence avec la vie pleine
-        
-        // On cherche le UIManager s'il n'est pas assigné manuellement
-        if (uiManager == null)
+        mainCamera = Camera.main;
+        currentHealth = maxHealth;
+
+        // Init UI
+        UIManager ui = FindObjectOfType<UIManager>();
+        if (ui != null)
         {
-            uiManager = FindObjectOfType<UIManager>();
-        }
-        
-        // Initialiser l'UI au démarrage
-        if (uiManager != null)
-        {
-            uiManager.UpdateHealthUI(currentHealth);
+            ui.UpdateHealthUI(currentHealth);
         }
     }
-    
-    // Fonction appelée quand le joueur se fait toucher
-    public void TakeDamage(int damage)
+
+    // --- INPUT SYSTEM (Appelé automatiquement) ---
+    public void OnMove(InputValue value)
     {
-        currentHealth -= damage;
-        Debug.Log("Aïe ! Vie restante : " + currentHealth);
-
-        // Mise à jour visuelle des coeurs et FLASH
-        if (uiManager != null)
-        {
-            uiManager.UpdateHealthUI(currentHealth);
-            uiManager.TriggerDamageFlash(); // On déclenche le flash visuel
-        }
-
-        if (currentHealth <= 0)
-        {
-            Die();
-        }
+        moveInput = value.Get<Vector2>();
     }
 
-    void Die()
+    public void OnLook(InputValue value)
     {
-        Debug.Log("GAME OVER !");
-        // Recharger la scène actuelle pour recommencer
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        mousePosition = value.Get<Vector2>();
     }
 
+    // Renommé de OnFire à OnAttack pour correspondre à l'action "Attack" définie dans l'Input System
+    public void OnAttack(InputValue value)
+    {
+        // value.isPressed renvoie vrai quand on appuie, faux quand on relâche
+        isFiring = value.isPressed;
+    }
+
+    // --- LOGIQUE ---
     void Update()
     {
-        // 1. Gestion des déplacements avec le Nouveau Système d'Input (Clavier)
-        // On vérifie directement l'état du clavier
-        float moveX = 0f;
-        float moveY = 0f;
-
-        if (Keyboard.current != null)
-        {
-            if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed) moveY = 1f;
-            if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) moveY = -1f;
-            if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed) moveX = 1f;
-            if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) moveX = -1f;
-        }
-
-        movement = new Vector2(moveX, moveY).normalized; // .normalized évite d'aller plus vite en diagonale
-
-        // 2. Gestion de la position de la souris avec le Nouveau Système
+        // DEBUG SOURIS : On force la lecture de la position souris si elle est dispo
         if (Mouse.current != null)
         {
-            // Mouse.current.position.ReadValue() remplace Input.mousePosition
-            mousePos = cam.ScreenToWorldPoint(Mouse.current.position.ReadValue());
-
-            // 3. Gestion du Tir (Clic Gauche)
-            if (Mouse.current.leftButton.wasPressedThisFrame)
-            {
-                Shoot();
-            }
+            mousePosition = Mouse.current.position.ReadValue();
+            
+            // FIX TIR : On lit directement l'état du clic gauche
+            // Cela garantit que isFiring devient faux dès qu'on relâche
+            isFiring = Mouse.current.leftButton.isPressed;
         }
-    }
 
-    void Shoot()
-    {
-        if (bulletPrefab == null || firePoint == null) return; // Sécurité si on a oublié de lier les objets
-
-        // 1. Créer la balle (Instantiate)
-        // On la crée à la position du firePoint, avec la rotation du firePoint
-        GameObject bullet = Instantiate(bulletPrefab, firePoint.position, firePoint.rotation);
-
-        // 2. Lui donner de la vitesse (Force)
-        Rigidbody2D rbBullet = bullet.GetComponent<Rigidbody2D>();
-        // AddForce en mode Impulse donne une impulsion instantanée (comme un coup de pied)
-        rbBullet.AddForce(firePoint.up * bulletForce, ForceMode2D.Impulse);
+        // Gestion du tir automatique
+        if (isFiring && Time.time >= nextFireTime)
+        {
+            Shoot();
+            nextFireTime = Time.time + fireRate;
+        }
     }
 
     void FixedUpdate()
     {
-        // 3. Appliquer le mouvement physique
-        rb.MovePosition(rb.position + movement * moveSpeed * Time.fixedDeltaTime);
+        // DEBUG: Vérifions si le code s'exécute et ce que sont les valeurs
+        // À retirer une fois le problème réglé
+        // Debug.Log($"MoveInput: {moveInput}, Speed: {moveSpeed}, Accel: {acceleration}");
 
-        // 4. Appliquer la rotation
-        Vector2 lookDir = mousePos - rb.position;
+        // 1. Déplacement avec Accélération
+        // On calcule la vitesse cible
+        Vector2 targetVelocity = moveInput * moveSpeed;
+        
+        // On s'approche progressivement de cette vitesse (lisse le mouvement)
+        // NOTE: Utiliser rb.velocity pour Unity 2022 et avant.
+        rb.linearVelocity = Vector2.MoveTowards(rb.linearVelocity, targetVelocity, acceleration * Time.fixedDeltaTime);
+
+        // 2. Rotation (Regarder la souris)
+        Vector2 mouseWorldPos = mainCamera.ScreenToWorldPoint(mousePosition);
+        Vector2 lookDir = mouseWorldPos - rb.position;
         float angle = Mathf.Atan2(lookDir.y, lookDir.x) * Mathf.Rad2Deg - 90f;
         rb.rotation = angle;
+    }
+
+    void Shoot()
+    {
+        // Calcul pour le Multishot (Tir en éventail)
+        // Si bulletCount > 1, on étale les tirs sur un arc
+        float spreadAngle = 15f; // Angle entre chaque balle
+        float startAngle = -((bulletCount - 1) * spreadAngle) / 2f; // Angle de départ centré
+
+        for (int i = 0; i < bulletCount; i++)
+        {
+            // Calcul de l'angle de cette balle spécifique
+            float currentAngle = startAngle + (i * spreadAngle);
+            
+            // On prend la rotation actuelle du joueur et on ajoute l'angle de décalage
+            Quaternion rotation = transform.rotation * Quaternion.Euler(0, 0, currentAngle);
+
+            // Instantiation
+            GameObject bullet = Instantiate(bulletPrefab, firePoint.position, rotation);
+
+            // Configuration de la balle avec NOS stats
+            Bullet bulletScript = bullet.GetComponent<Bullet>();
+            if (bulletScript != null)
+            {
+                // On calcule la direction précise en fonction de la rotation
+                Vector2 dir = rotation * Vector2.up; 
+                bulletScript.Setup(dir, bulletSpeed, damage, bulletSize, bulletRange);
+            }
+        }
+    }
+
+    public void TakeDamage(int damage)
+    {
+        currentHealth -= damage;
+        Debug.Log("Player Health: " + currentHealth);
+
+        // Update UI
+        UIManager ui = FindObjectOfType<UIManager>();
+        if (ui != null)
+        {
+            ui.UpdateHealthUI(currentHealth);
+            ui.TriggerDamageFlash();
+        }
+
+        if (currentHealth <= 0)
+        {
+            // Game Over
+            Debug.Log("GAME OVER");
+            // Recharge la scène pour l'instant
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+        }
     }
 }

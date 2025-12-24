@@ -2,37 +2,46 @@ using UnityEngine;
 
 public class Bullet : MonoBehaviour
 {
-    // On détruit la balle après 2 secondes pour ne pas surcharger le jeu
-    // (Sinon les balles partiraient à l'infini et Unity finirait par ramer)
-    void Start()
+    public int damage = 1; // Dégâts de cette balle spécifique
+
+    // Cette fonction est appelée par le Player juste après l'instantiation
+    public void Setup(Vector2 direction, float speed, int dmg, float size, float range)
     {
-        Destroy(gameObject, 2f);
+        this.damage = dmg;
+
+        // 1. Appliquer la taille
+        transform.localScale = Vector3.one * size;
+
+        // 2. Appliquer la vitesse
+        Rigidbody2D rb = GetComponent<Rigidbody2D>();
+        rb.linearVelocity = direction.normalized * speed;
+
+        // 3. Calculer la durée de vie basée sur la distance (Range)
+        // Temps = Distance / Vitesse
+        float lifetime = range / speed;
+        Destroy(gameObject, lifetime);
     }
 
-    // Ce sera utile plus tard pour détecter quand on touche un ennemi
     void OnTriggerEnter2D(Collider2D other)
     {
-        // Si on touche quelque chose qui a le tag "Enemy" (on fera ça à l'étape 3)
         if (other.CompareTag("Enemy"))
         {
-            // Ajouter des points au score
+            // Ajouter des points
             UIManager ui = FindObjectOfType<UIManager>();
             if (ui != null)
             {
-                ui.AddScore(10); // +10 points par ennemi
+                ui.AddScore(10);
             }
             
-            // Faire trembler la caméra !
-            if (CameraShake.instance != null)
-            {
-                CameraShake.instance.Shake();
-            }
-
-            // On détruit la balle
+            // Détruire la balle
             Destroy(gameObject);
             
-            // On détruit l'ennemi touché !
-            Destroy(other.gameObject);
+            // Appliquer les dégâts à l'ennemi
+            EnemyAI enemyScript = other.GetComponent<EnemyAI>();
+            if (enemyScript != null)
+            {
+                enemyScript.TakeDamage(damage); // On utilise la variable damage
+            }
         }
     }
 }

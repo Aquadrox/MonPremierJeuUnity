@@ -19,6 +19,10 @@ public class UIManager : MonoBehaviour
     public TextMeshProUGUI scoreText; // Référence au texte du score
     private int currentScore = 0;
 
+    // --- Timer ---
+    public TextMeshProUGUI timerText; // Référence au texte du timer
+    private float gameTime = 0f;
+
     void Start()
     {
         UpdateScoreUI();
@@ -29,6 +33,36 @@ public class UIManager : MonoBehaviour
             damageImage.color = new Color(0, 0, 0, 0);
             damageImage.gameObject.SetActive(false);
         }
+    }
+
+    void Update()
+    {
+        // On incrémente le timer à chaque frame
+        gameTime += Time.deltaTime;
+
+        // On met à jour l'affichage si le texte est assigné
+        if (timerText != null)
+        {
+            // Calcul des minutes et secondes
+            int minutes = Mathf.FloorToInt(gameTime / 60F);
+            int seconds = Mathf.FloorToInt(gameTime % 60F);
+
+            // Formatage "00:00"
+            timerText.text = string.Format("{0:00}:{1:00}", minutes, seconds);
+        }
+    }
+
+    // Permet de changer le temps (ex: bonus qui retire 10s, ou malus)
+    public void ModifyTime(float amount)
+    {
+        gameTime += amount;
+        if (gameTime < 0) gameTime = 0;
+    }
+
+    // Récupérer le temps actuel (utile pour le Spawner et la difficulté)
+    public float GetTime()
+    {
+        return gameTime;
     }
 
     // Met à jour l'affichage des cœurs en fonction de la vie actuelle
