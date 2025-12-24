@@ -8,6 +8,7 @@ public class EnemyAI : MonoBehaviour
     private int currentHealth;
 
     public GameObject explosionEffect; 
+    public GameObject xpOrbPrefab; // La bille d'XP à lâcher
 
     private Transform player;
     private Rigidbody2D rb;
@@ -91,7 +92,13 @@ public class EnemyAI : MonoBehaviour
             }
         }
 
-        // 3. Disparition
+        // 3. Drop d'XP (Bille Laser)
+        if (xpOrbPrefab != null)
+        {
+            Instantiate(xpOrbPrefab, transform.position, Quaternion.identity);
+        }
+
+        // 4. Disparition
         Destroy(gameObject);
     }
 

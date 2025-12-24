@@ -184,4 +184,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyAI
   speed: 3
+  maxHealth: 1
   explosionEffect: {fileID: 7238783424164943192, guid: d1c3cb2b4b916f044b2d728ade7b2f7d, type: 3}
+  xpOrbPrefab: {fileID: 973749360599181655, guid: b3c0de8c9defa8c4490b5dca56f8302e, type: 3}
